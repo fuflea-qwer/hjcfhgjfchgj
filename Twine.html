@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Harta care Minte — Mini-joc Twine</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #181c24;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --success: #10b981;
+  }
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    line-height: 1.65;
+    margin: 0;
+    padding: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+  }
+  #game-container {
+    background: var(--panel);
+    border: 1px solid #2d3748;
+    border-radius: 12px;
+    max-width: 680px;
+    width: 100%;
+    padding: 32px;
+    box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
+  }
+  .hud {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    color: var(--muted);
+    border-bottom: 1px solid #2d3748;
+    padding-bottom: 12px;
+    margin-bottom: 24px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .hud span strong { color: var(--accent); }
+  h2 { margin-top: 0; font-size: 1.35rem; color: #fff; }
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+  .tag-warn { background: rgba(245, 158, 11, 0.2); color: var(--warn); }
+  .tag-test { background: rgba(56, 189, 248, 0.2); color: var(--accent); }
+  .tag-clue { background: rgba(16, 185, 129, 0.2); color: var(--success); }
+  .tag-end { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+  .choice-btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: #232936;
+    border: 1px solid #374151;
+    color: var(--text);
+    padding: 14px 18px;
+    margin-top: 12px;
+    border-radius: 8px;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .choice-btn:hover {
+    background: #2d3748;
+    border-color: var(--accent);
+    transform: translateX(4px);
+  }
+  .box-alert {
+    background: rgba(245, 158, 11, 0.1);
+    border-left: 3px solid var(--warn);
+    padding: 12px 16px;
+    margin: 16px 0;
+    font-size: 0.95rem;
+  }
+  .box-clue {
+    background: rgba(16, 185, 129, 0.1);
+    border-left: 3px solid var(--success);
+    padding: 12px 16px;
+    margin: 16px 0;
+    font-size: 0.95rem;
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <div class="hud">
+    <span>Cercetaș: <strong>Vex (Casca cu Senzori)</strong></span>
+    <span>Baterie Vizor: <strong id="hud-battery">100%</strong></span>
+    <span>Suspiciune: <strong id="hud-vigilance">Scăzută</strong></span>
+  </div>
+  <div id="passage"></div>
+</div>
+
+<script>
+const state = {
+  battery: 100,
+  vigilance: "Scăzută",
+  noticedGlitch: false,
+  trustedMap: false,
+  checkedCompass: false
+};
+
+const passages = {
+  start: {
+    tag: "Momentul 1: Avertismentul",
+    tagClass: "tag-warn",
+    title: "Bifurcația din Sectorul 4",
+    text: `Alergi pe coridorul îngust al zonei de carantină, strângând în mână <strong>Harta Tactică T-09</strong>. Casca ta cu senzori laterali bâzâie ușor: semnalul extern este bruiat.<br><br>
+    Înainte să pleci din bază, arhivistul ți-a lăsat un avertisment scurt pe marginea foii:
+    <div class="box-alert">„Tehnica <strong>Cartografierii Sintetice</strong> nu îți blochează drumul cu ziduri. Îți oferă un traseu atât de curat, rapid și convenabil, încât nu mai verifici terenul real — te conduce singur în fundătură.”</div>
+    Ajungi la o bifurcație. Harta ta indică o scurtătură luminoasă spre stânga (Coridorul Estic: 2 minute), în timp ce spre dreapta se vede un tunel de mentenanță prăfuit.`,
+    choices: [
+      {
+        text: "Activezi senzorii căștii pentru a scana Coridorul Estic (-25% baterie)",
+        action: () => { state.battery -= 25; state.vigilance = "Ridicată"; },
+        next: "scan_left"
+      },
+      {
+        text: "Economisești bateria și te bazezi direct pe harta tipărită spre stânga",
+        action: () => { state.trustedMap = true; },
+        next: "rush_left"
+      },
+      {
+        text: "Ignori scurtătura și verifici manual tunelul de mentenanță din dreapta",
+        action: () => { state.checkedCompass = true; },
+        next: "check_right"
+      }
+    ]
+  },
+
+  scan_left: {
+    tag: "Momentul 2: Versiunea Slăbită a Tehnicii",
+    tagClass: "tag-test",
+    title: "O iluzie prea simetrică",
+    text: `Cablurile din spatele căștii pulsează. Pe vizor apare suprapunerea topografică a Coridorului Estic.<br><br>
+    La prima vedere, totul pare în regulă: ușa de evacuare e marcată cu verde la 50 de metri. Dar, pentru că ai pornit scanarea, observi o anomalie: <strong>liniile de contur ale peretelui se repetă identic la fiecare 4 metri</strong>, iar pe hartă nu apare nicio grilă de ventilație, deși auzi curentul de aer.`,
+    choices: [
+      {
+        text: "Recunoști manipularea: este o proiecție falsă (generată) peste o prăpastie!",
+        action: () => { state.noticedGlitch = true; },
+        next: "clue_phase"
+      },
+      {
+        text: "Crezi că e doar o eroare de randare a căștii și alergi spre ușa verde",
+        action: () => { state.trustedMap = true; },
+        next: "trap_fall"
+      }
+    ]
+  },
+
+  rush_left: {
+    tag: "Momentul 2: Versiunea Slăbită a Tehnicii",
+    tagClass: "tag-test",
+    title: "Viteza fără verificare",
+    text: `Alergi pe Coridorul Estic cu ochii lipiți de hartă. Traseul pare impecabil: nicio barieră, nicio curbă strânsă.<br><br>
+    Brusc, talpa bocancului lovește marginea unei podele prăbușite! Te oprești la milimetru de un puț de ventilație adânc de trei etaje. Harta din mâna ta încă arată un coridor drept, continuu, fără niciun semn de pericol.`,
+    choices: [
+      {
+        text: "Te retragi încet și analizezi harta la lumina lanternei (-20% baterie)",
+        action: () => { state.battery -= 20; state.noticedGlitch = false; },
+        next: "clue_phase"
+      },
+      {
+        text: "Încerci să sari peste puț, crezând că harta arată platforma imediat dincolo",
+        action: () => {},
+        next: "trap_fall"
+      }
+    ]
+  },
+
+  check_right: {
+    tag: "Momentul 2: Versiunea Slăbită a Tehnicii",
+    tagClass: "tag-test",
+    title: "Drumul greu, dar real",
+    text: `Intri în tunelul de mentenanță. Pe harta ta, acest tunel apare marcat ca <em>„înfundat / inaccesibil”</em> cu o cruce roșie groasă.<br><br>
+    Totuși, în realitate, lacătul este ruginit și deschis, iar pe pereți sunt marcaje proaspete ale echipei de salvare. Cineva — sau ceva — a modificat harta ca să te descurajeze să vii pe aici și să te împingă spre Coridorul Estic.`,
+    choices: [
+      {
+        text: "Confrunți marcajul fals de pe hartă cu structura reală a tunelului",
+        action: () => { state.noticedGlitch = true; },
+        next: "clue_phase"
+      }
+    ]
+  },
+
+  trap_fall: {
+    tag: "Consecință: Capturat de Harta Falsă",
+    tagClass: "tag-end",
+    title: "Cădere în Sectorul Inferior",
+    text: `Ai tratat harta ca pe o certitudine absolută, ignorând semnalele contradictorii din teren.<br><br>
+    Podeaua cedează sub greutatea ta. Aluneci pe o rampă de evacuare până în subsolul inundat. Căsca îți semnalizează pierderea semnalului: ai căzut exact în capcana descrisă în avertisment — <strong>un traseu comod care elimină nevoia de a privi în jur</strong>.`,
+    choices: [
+      {
+        text: "Reia misiunea de la bifurcație",
+        action: () => { state.battery = 100; state.vigilance = "Scăzută"; state.noticedGlitch = false; state.trustedMap = false; },
+        next: "start"
+      }
+    ]
+  },
+
+  clue_phase: {
+    tag: "Momentul 3: Indiciul de Recunoaștere",
+    tagClass: "tag-clue",
+    title: "Cum recunoști tehnica data viitoare",
+    text: `Ajungi la terminalul de ieșire din Sectorul 4. Ai supraviețuit primei confruntări cu <strong>Cartografierea Sintetică</strong>. Înainte să treci în Sectorul 5 (unde manipularea este mult mai subtilă), îți notezi în jurnalul căștii regula de aur:<br><br>
+    <div class="box-clue"><strong>INDICIUL CHEIE:</strong> Orice hartă, rezumat sau recomandare care <em>șterge complet fricțiunea</em> (nu are zone incerte, nu are obstacole și îți confirmă exact ce vrei să auzi) este suspectă. Caută <strong>absența detaliilor asimetrice</strong> (gurile de aerisire, rugina, incertitudinea).</div>
+    Pe ecranul terminalului apar două rute pentru Sectorul 5. Care este cea autentică?`,
+    choices: [
+      {
+        text: "Ruta A: „Timp estimat: 3 min. Risc: 0%. Traseu optimizat integral.”",
+        action: () => {},
+        next: "ending_fail_late"
+      },
+      {
+        text: "Ruta B: „Timp estimat: 6-9 min. Zonă parțial necartografiată lângă reactor. Necesită verificare vizuală.”",
+        action: () => {},
+        next: "ending_win"
+      }
+    ]
+  },
+
+  ending_fail_late: {
+    tag: "Final: Ai picat testul final",
+    tagClass: "tag-end",
+    title: "Capcana „Risc 0%”",
+    text: `Ai ales din nou promisiunea confortului absolut. Niciun teren real din zona de carantină nu are „Risc 0%”.<br><br>
+    Ușa Rutei A se blochează automat în spatele tău. Ai înțeles teoria, dar în practică ai cedat în fața unei interfețe care a eliminat orice urmă de incertitudine.`,
+    choices: [
+      {
+        text: "Reîncearcă alegerea din Sectorul 5",
+        action: () => {},
+        next: "clue_phase"
+      }
+    ]
+  },
+
+  ending_win: {
+    tag: "Final: Cercetaș Autentic",
+    tagClass: "tag-clue",
+    title: "Ai recunoscut indiciul!",
+    text: `Ai ales Ruta B — singura care recunoaște limitele datelor și îți cere să verifici terenul cu propriii ochi.<br><br>
+    <strong>Rezumatul misiunii:</strong><br>
+    • Baterie rămasă: <strong>${() => state.battery}%</strong><br>
+    • Lecție aplicată: Ai detectat lipsa fricțiunii și simetria artificială înainte să devină fatale.<br><br>
+    Porțile Sectorului 5 se deschid. De data aceasta, nu harta te conduce pe tine, ci tu verifici harta.`,
+    choices: [
+      {
+        text: "Joacă din nou pentru a explora celelalte ramuri",
+        action: () => { state.battery = 100; state.vigilance = "Scăzută"; state.noticedGlitch = false; state.trustedMap = false; },
+        next: "start"
+      }
+    ]
+  }
+};
+
+function render(id) {
+  const p = passages[id];
+  document.getElementById("hud-battery").textContent = state.battery + "%";
+  document.getElementById("hud-vigilance").textContent = state.vigilance;
+
+  let html = `<span class="tag ${p.tagClass}">${p.tag}</span>`;
+  html += `<h2>${p.title}</h2>`;
+  let bodyText = p.text.replace("${() => state.battery}", state.battery);
+  html += `<p>${bodyText}</p>`;
+
+  p.choices.forEach(c => {
+    const btn = document.createElement("button");
+    btn.className = "choice-btn";
+    btn.innerHTML = c.text;
+    btn.onclick = () => {
+      if (c.action) c.action();
+      render(c.next);
+    };
+    const container = document.createElement("div");
+    container.appendChild(btn);
+    html += container.innerHTML;
+  });
+
+  const passageEl = document.getElementById("passage");
+  passageEl.innerHTML = `<span class="tag ${p.tagClass}">${p.tag}</span><h2>${p.title}</h2><p>${bodyText}</p>`;
+  p.choices.forEach(c => {
+    const btn = document.createElement("button");
+    btn.className = "choice-btn";
+    btn.innerHTML = c.text;
+    btn.onclick = () => {
+      if (c.action) c.action();
+      render(c.next);
+    };
+    passageEl.appendChild(btn);
+  });
+}
+
+render("start");
+</script>
+</body>
+</html>
